@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quant Watchlist AI Dashboard</title>
+    
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Load React and ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    
+    <!-- Load Babel for JSX compiling in the browser -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #475569; }
+        .prose h3 { font-size: 1.125rem; font-weight: 600; margin-top: 1rem; margin-bottom: 0.5rem; color: #cbd5e1; }
+        .prose h4 { font-size: 1rem; font-weight: 600; margin-top: 1rem; margin-bottom: 0.5rem; color: #93c5fd; }
+        .prose p { margin-bottom: 0.75rem; line-height: 1.6; }
+        .prose p:last-child { margin-bottom: 0; }
+        
+        @keyframes slideIn {
+            from { transform: translateY(20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .animate-in { animation: slideIn 0.3s ease-out forwards; }
+    </style>
+</head>
+<body class="bg-[#0f172a] text-slate-200 antialiased">
+    
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useRef } = React;
+
+        // --- Inline SVG Icons ---
+        const ArrowUp = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>;
+        const ArrowDown = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>;
+        const Search = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>;
+        const RefreshCw = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>;
+        const Activity = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>;
+        const AlertTriangle = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>;
+        const X = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>;
+        const Sparkles = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/><path d="M5 3v4"/><path d="M7 5H3"/><path d="M21 17v4"/><path d="M23 19h-4"/></svg>;
+        const Newspaper = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/></svg>;
+        const Volume2 = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>;
+        const Square = ({className, fill}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill={fill || "none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/></svg>;
+        const Wand2 = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72Z"/><path d="m14 7 3 3"/><path d="M5 6v4"/><path d="M19 14v4"/><path d="M10 2v2"/><path d="M7 8H3"/><path d="M21 16h-4"/><path d="M11 3H9"/></svg>;
+        const Briefcase = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>;
+        const MessageCircle = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>;
+        const Send = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>;
+        const Zap = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>;
+        const BarChart2 = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" x2="18" y1="20" y2="10"/><line x1="12" x2="12" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="14"/></svg>;
+        const Target = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>;
+        const TrendingUp = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>;
+
+        const API_KEY = 'gEZA1HnJ4wGa3bbLcjBluU43hr3T8GKs';
+        
+        // Updated specific Ticker list
+        const TICKERS = [
+          "AEHR", "PLAB", "PALB", "SKYT", "ZETA", "OSCR", "UPWK", "MGNI", 
+          "NVTS", "LAW", "THRY", "KLTR", "INOD", "BYRN", "NAVN", "CCSI", 
+          "ACMR", "BBAI", "SOUN", "FOUR", "AI", "FIG", "COTY", "NBUS", 
+          "IREN", "JOBY", "ACHR", "RKLB", "IONQ", "DWAVE", "RGTI", "SERV"
+        ];
+
+        // Helper: Audio Blob for TTS
+        function createWavBlob(pcmDataArray, sampleRate = 24000) {
+          const buffer = new ArrayBuffer(44 + pcmDataArray.length);
+          const view = new DataView(buffer);
+          
+          const writeString = (offset, string) => {
+            for (let i = 0; i < string.length; i++) view.setUint8(offset + i, string.charCodeAt(i));
+          };
+
+          writeString(0, 'RIFF');
+          view.setUint32(4, 36 + pcmDataArray.length, true);
+          writeString(8, 'WAVE');
+          writeString(12, 'fmt ');
+          view.setUint32(16, 16, true);
+          view.setUint16(20, 1, true); 
+          view.setUint16(22, 1, true); 
+          view.setUint32(24, sampleRate, true);
+          view.setUint32(28, sampleRate * 2, true); 
+          view.setUint16(32, 2, true); 
+          view.setUint16(34, 16, true); 
+          writeString(36, 'data');
+          view.setUint32(40, pcmDataArray.length, true);
+
+          const dataView = new Uint8Array(buffer, 44);
+          dataView.set(pcmDataArray);
+
+          return new Blob([buffer], { type: 'audio/wav' });
+        }
+
+        // Helper: RSI Calculation
+        const calculateRSI = (prices, period) => {
+          if (prices.length <= period) return null;
+          let gains = 0; let losses = 0;
+          for (let i = 1; i <= period; i++) {
+            const change = prices[i] - prices[i - 1];
+            if (change > 0) gains += change;
+            else losses -= change;
+          }
+          let avgGain = gains / period;
+          let avgLoss = losses / period;
+          for (let i = period + 1; i < prices.length; i++) {
+            const change = prices[i] - prices[i - 1];
+            const gain = change > 0 ? change : 0;
+            const loss = change < 0 ? -change : 0;
+            avgGain = (avgGain * (period - 1) + gain) / period;
+            avgLoss = (avgLoss * (period - 1) + loss) / period;
+          }
+          if (avgLoss === 0) return avgGain === 0 ? 50 : 100;
+          const rs = avgGain / avgLoss;
+          return 100 - (100 / (1 + rs));
+        };
+
+        function App() {
+          const [data, setData] = useState([]);
+          const [loading, setLoading] = useState(false);
+          const [progress, setProgress] = useState(0);
+          const [searchTerm, setSearchTerm] = useState('');
+          const [sortConfig, setSortConfig] = useState({ key: 'ticker', direction: 'asc' });
+          const [errors, setErrors] = useState(0);
+          const [apiLimitReached, setApiLimitReached] = useState(false);
+
+          // AI Feature States
+          const [selectedStockForAI, setSelectedStockForAI] = useState(null);
+          const [aiAnalysis, setAiAnalysis] = useState("");
+          const [isAnalyzing, setIsAnalyzing] = useState(false);
+          const [aiError, setAiError] = useState("");
+
+          const [showBriefingModal, setShowBriefingModal] = useState(false);
+          const [briefingText, setBriefingText] = useState("");
+          const [isGeneratingBriefing, setIsGeneratingBriefing] = useState(false);
+          
+          const [isPlayingAudio, setIsPlayingAudio] = useState(false);
+          const [isGeneratingAudio, setIsGeneratingAudio] = useState(false);
+          const audioRef = useRef(null);
+
+          const [nlQuery, setNlQuery] = useState('');
+          const [isFilteringNL, setIsFilteringNL] = useState(false);
+          const [activeAiFilter, setActiveAiFilter] = useState(null);
+
+          const [showPortfolioModal, setShowPortfolioModal] = useState(false);
+          const [portfolioText, setPortfolioText] = useState("");
+          const [isGeneratingPortfolio, setIsGeneratingPortfolio] = useState(false);
+          
+          const [showStressTestModal, setShowStressTestModal] = useState(false);
+          const [stressScenario, setStressScenario] = useState("Inflation unexpectedly spikes to 6%");
+          const [stressTestText, setStressTestText] = useState("");
+          const [isGeneratingStressTest, setIsGeneratingStressTest] = useState(false);
+
+          const [isChatOpen, setIsChatOpen] = useState(false);
+          const [chatInput, setChatInput] = useState('');
+          const [chatMessages, setChatMessages] = useState([{role: 'model', text: "Hello! I'm your AI Quant Assistant. I have live access to the data currently loaded on your screen. What would you like to know?"}]);
+          const [isChatLoading, setIsChatLoading] = useState(false);
+          const chatScrollRef = useRef(null);
+
+          useEffect(() => {
+            if (chatScrollRef.current) chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+          }, [chatMessages, isChatOpen]);
+
+          // Fetch Data Routine
+          const fetchStockData = async () => {
+            setLoading(true);
+            setData([]);
+            setProgress(0);
+            setErrors(0);
+            setApiLimitReached(false);
+            
+            let results = [];
+            let errorCount = 0;
+            let limitHit = false;
+            const BATCH_SIZE = 5; 
+            
+            for (let i = 0; i < TICKERS.length; i += BATCH_SIZE) {
+              if (limitHit) break; 
+
+              const batch = TICKERS.slice(i, i + BATCH_SIZE);
+              const batchPromises = batch.map(async (ticker) => {
+                try {
+                  const urlHistorical = `https://financialmodelingprep.com/stable/historical-price-eod/full?symbol=${ticker}&apikey=${API_KEY}`;
+                  const urlSMA20 = `https://financialmodelingprep.com/stable/technical-indicators/sma?symbol=${ticker}&periodLength=20&timeframe=1day&apikey=${API_KEY}`;
+                  const urlSMA50 = `https://financialmodelingprep.com/stable/technical-indicators/sma?symbol=${ticker}&periodLength=50&timeframe=1day&apikey=${API_KEY}`;
+                  const urlSMA200 = `https://financialmodelingprep.com/stable/technical-indicators/sma?symbol=${ticker}&periodLength=200&timeframe=1day&apikey=${API_KEY}`;
+                  const urlProfile = `https://financialmodelingprep.com/stable/profile?symbol=${ticker}&apikey=${API_KEY}`;
+                  
+                  const [resHistorical, resSMA20, resSMA50, resSMA200, resProfile] = await Promise.all([
+                    fetch(urlHistorical), fetch(urlSMA20), fetch(urlSMA50), fetch(urlSMA200), fetch(urlProfile)
+                  ]);
+                  
+                  const [jsonHistorical, jsonSMA20, jsonSMA50, jsonSMA200, jsonProfile] = await Promise.all([
+                    resHistorical.json(), resSMA20.json(), resSMA50.json(), resSMA200.json(), resProfile.json()
+                  ]);
+                  
+                  if ((jsonHistorical && jsonHistorical["Error Message"]) || (jsonSMA20 && jsonSMA20["Error Message"]) || (jsonSMA50 && jsonSMA50["Error Message"]) || (jsonProfile && jsonProfile["Error Message"])) {
+                    return { ticker, error: true, rateLimit: true };
+                  }
+                  
+                  let history = Array.isArray(jsonHistorical) ? jsonHistorical : (jsonHistorical.historical || []);
+                  if (!history || history.length < 15) return { ticker, error: true };
+
+                  // Pull up to 200 days for lowest/highest price calculation
+                  const history200 = history.slice(0, 200);
+                  let lowestPrice200 = Infinity;
+                  let lowestDate200 = null;
+                  let highestPrice200 = -Infinity;
+                  let highestDate200 = null;
+                  history200.forEach(d => {
+                      const p = d.close || d.Close;
+                      if (p < lowestPrice200) {
+                          lowestPrice200 = p;
+                          lowestDate200 = d.date;
+                      }
+                      if (p > highestPrice200) {
+                          highestPrice200 = p;
+                          highestDate200 = d.date;
+                      }
+                  });
+                  if (lowestPrice200 === Infinity) lowestPrice200 = null;
+                  if (highestPrice200 === -Infinity) highestPrice200 = null;
+
+                  // Pull 40 days for RSI & Performance & Quant Metrics
+                  const chronologicalPrices = history.slice(0, 40).map(d => d.close || d.Close).reverse();
+                  const chronologicalVolumes = history.slice(0, 40).map(d => d.volume || d.Volume || 0).reverse();
+                  if (chronologicalPrices.length < 15 || chronologicalPrices.includes(undefined)) return { ticker, error: true };
+
+                  const currentPrice = chronologicalPrices[chronologicalPrices.length - 1];
+                  const price1DayAgo = chronologicalPrices[chronologicalPrices.length - 2];
+                  const price10DaysAgo = chronologicalPrices[chronologicalPrices.length - 11]; 
+                  
+                  const change1D = price1DayAgo ? ((currentPrice - price1DayAgo) / price1DayAgo) * 100 : null;
+                  const change10D = price10DaysAgo ? ((currentPrice - price10DaysAgo) / price10DaysAgo) * 100 : null;
+                  
+                  const rsi2D = calculateRSI(chronologicalPrices, 2);
+                  
+                  const sma20 = Array.isArray(jsonSMA20) && jsonSMA20.length > 0 ? (jsonSMA20[0].sma || jsonSMA20[0].value) : null;
+                  const sma50 = Array.isArray(jsonSMA50) && jsonSMA50.length > 0 ? (jsonSMA50[0].sma || jsonSMA50[0].value) : null;
+                  const sma200 = Array.isArray(jsonSMA200) && jsonSMA200.length > 0 ? (jsonSMA200[0].sma || jsonSMA200[0].value) : null;
+                  const sector = Array.isArray(jsonProfile) && jsonProfile.length > 0 ? jsonProfile[0].sector : 'N/A';
+
+                  // --- NEW QUANT METRICS ---
+                  // 1. Annualized Volatility (HV)
+                  let returns = [];
+                  for(let j=1; j<chronologicalPrices.length; j++) {
+                    returns.push((chronologicalPrices[j] - chronologicalPrices[j-1]) / chronologicalPrices[j-1]);
+                  }
+                  const meanReturn = returns.reduce((a,b)=>a+b, 0) / returns.length;
+                  const variance = returns.reduce((a,b)=>a + Math.pow(b - meanReturn, 2), 0) / returns.length;
+                  const volatility = Math.sqrt(variance) * Math.sqrt(252) * 100;
+
+                  // 2. Trend & Risk Distances
+                  const dist200D = sma200 ? ((currentPrice - sma200) / sma200) * 100 : null;
+                  const dd200D = highestPrice200 ? ((currentPrice - highestPrice200) / highestPrice200) * 100 : null;
+                  
+                  // 3. Average Volume
+                  const avgVol10D = chronologicalVolumes.slice(-10).reduce((a,b)=>a+b,0) / 10;
+
+                  let signal = null;
+                  let convictionScore = 50;
+
+                  // Strict Quant Signal & Conviction Scoring Algorithm
+                  if (currentPrice > sma200 && currentPrice < sma20 && change10D <= -10 && rsi2D <= 20) {
+                    signal = 'LONG';
+                    convictionScore = 60 + (30 - rsi2D) + Math.min(volatility / 5, 20); // Reward extreme oversold + volatility premium
+                  }
+                  else if (currentPrice < sma200 && currentPrice > sma20 && change10D >= 10 && rsi2D >= 80) {
+                    signal = 'SHORT';
+                    convictionScore = 60 + (rsi2D - 70) + Math.min(volatility / 5, 20);
+                  } else {
+                    // Base trend modeling for non-signals
+                    if (sma200 && currentPrice > sma200) convictionScore += 15;
+                    else convictionScore -= 10;
+                    if (sma50 && currentPrice > sma50) convictionScore += 10;
+                    if (rsi2D && rsi2D < 30) convictionScore += 15; // Mean reversion premium
+                    if (rsi2D && rsi2D > 70) convictionScore -= 15; // Overbought penalty
+                  }
+                  convictionScore = Math.min(Math.max(Math.round(convictionScore), 0), 100);
+
+                  return { 
+                    ticker, sector, price: currentPrice, change1D, change10D, 
+                    sma20, sma50, sma200, lowestPrice200, lowestDate200, highestPrice200, highestDate200, 
+                    rsi2D, signal, volatility, dist200D, dd200D, avgVol10D, convictionScore, error: false 
+                  };
+                } catch (err) {
+                  return { ticker, error: true, rateLimit: err?.status === 429 || String(err).includes('429') };
+                }
+              });
+
+              const batchResults = await Promise.all(batchPromises);
+              
+              if (batchResults.some(r => r.rateLimit)) {
+                limitHit = true;
+                setApiLimitReached(true);
+              }
+
+              const processedResults = batchResults.filter(r => !r.rateLimit && !r.error);
+              results = [...results, ...processedResults];
+              
+              errorCount += batchResults.filter(r => r.error && !r.rateLimit).length;
+              setErrors(errorCount);
+              setProgress(Math.round((results.length / TICKERS.length) * 100));
+              setData([...results]);
+
+              if (!limitHit) await new Promise(resolve => setTimeout(resolve, 300));
+            }
+            setLoading(false);
+          };
+
+          useEffect(() => { fetchStockData(); }, []);
+
+          // Helper: Exponential Backoff for Gemini API Calls
+          const fetchWithRetry = async (url, payload) => {
+            for (let attempt = 0; attempt < 5; attempt++) {
+              try {
+                const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return await response.json();
+              } catch (error) {
+                if (attempt === 4) return null;
+                await new Promise(res => setTimeout(res, Math.pow(2, attempt) * 1000));
+              }
+            }
+          };
+
+          // --- AI Features ---
+          const handleAIFilter = async (e) => {
+            e.preventDefault();
+            if (!nlQuery.trim()) return;
+            setIsFilteringNL(true);
+            setActiveAiFilter(null);
+            const apiKey = ""; 
+            const payload = {
+              contents: [{ parts: [{ text: `User request: "${nlQuery}"` }] }],
+              systemInstruction: { parts: [{ text: "You translate natural language queries into precise numeric filters for a quant dashboard. If the user doesn't specify a bound, use the defaults provided." }] },
+              generationConfig: {
+                responseMimeType: "application/json",
+                responseSchema: {
+                  type: "OBJECT",
+                  properties: {
+                    signal: { type: "STRING", description: "Must be 'LONG', 'SHORT', or 'ANY'" },
+                    minRsi2D: { type: "NUMBER", description: "Minimum 2-Day RSI. Default 0." },
+                    maxRsi2D: { type: "NUMBER", description: "Maximum 2-Day RSI. Default 100." },
+                    explanation: { type: "STRING", description: "A conversational 1-sentence confirmation of what was filtered." }
+                  },
+                  required: ["signal", "minRsi2D", "maxRsi2D", "explanation"]
+                }
+              }
+            };
+            const result = await fetchWithRetry(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, payload);
+            if (result && result.candidates?.[0]?.content?.parts?.[0]?.text) {
+              try {
+                const jsonFilter = JSON.parse(result.candidates[0].content.parts[0].text);
+                setActiveAiFilter(jsonFilter);
+                setNlQuery(""); 
+              } catch (e) { console.error("Failed to parse JSON filter", e); }
+            }
+            setIsFilteringNL(false);
+          };
+
+          const generateAIPortfolio = async () => {
+            setShowPortfolioModal(true);
+            setIsGeneratingPortfolio(true);
+            setPortfolioText("");
+            const longs = data.filter(d => d.signal === 'LONG').sort((a,b) => (a.rsi2D || 100) - (b.rsi2D || 100)).slice(0, 5);
+            const shorts = data.filter(d => d.signal === 'SHORT').sort((a,b) => (b.rsi2D || 0) - (a.rsi2D || 0)).slice(0, 5);
+            const apiKey = ""; 
+            const payload = {
+              contents: [{ parts: [{ text: `I am building a market-neutral quant basket. LONG Candidates (Oversold/Pullback): ${JSON.stringify(longs)}. SHORT Candidates (Overbought/Rally): ${JSON.stringify(shorts)}. Act as a Senior Risk Officer. Build a hypothetical $1,000,000 portfolio. Provide: 1. Unified Portfolio Thesis 2. Suggested Dollar Allocation 3. Primary Risks & Hedging Recommendations`}] }],
+              systemInstruction: { parts: [{ text: "You are a Senior Risk Officer at a quant hedge fund. Format with clear markdown headers and bullet points." }] }
+            };
+            let result = await fetchWithRetry(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, payload);
+            if (result) setPortfolioText(result.candidates?.[0]?.content?.parts?.[0]?.text || "Empty response.");
+            else setPortfolioText("Failed to generate portfolio strategy.");
+            setIsGeneratingPortfolio(false);
+          };
+
+          const generateStressTest = async (e) => {
+            if (e) e.preventDefault();
+            if (!stressScenario.trim()) return;
+
+            setIsGeneratingStressTest(true);
+            setStressTestText("");
+
+            const longs = data.filter(d => d.signal === 'LONG').map(d => d.ticker).slice(0, 5);
+            const shorts = data.filter(d => d.signal === 'SHORT').map(d => d.ticker).slice(0, 5);
+
+            const apiKey = "";
+            const payload = {
+              contents: [{ parts: [{ text: `
+                Current LONG Candidates: ${JSON.stringify(longs)}
+                Current SHORT Candidates: ${JSON.stringify(shorts)}
+                Hypothetical Macro Scenario: "${stressScenario}"
+
+                Act as a Macro Risk Analyst. Evaluate how this specific portfolio of Longs and Shorts would perform under this exact scenario.
+                Provide:
+                1. Overall Portfolio Impact (Bullish, Bearish, or Neutral)
+                2. Top 2 Most Vulnerable Tickers (and why)
+                3. Top 2 Most Resilient Tickers (and why)
+                4. Suggested Macro Hedging Move
+              `}] }],
+              systemInstruction: { parts: [{ text: "You are a quantitative macro risk manager. Format with clear markdown headers and bullet points. Be concise and highly analytical." }] }
+            };
+
+            let result = await fetchWithRetry(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, payload);
+            if (result) setStressTestText(result.candidates?.[0]?.content?.parts?.[0]?.text || "Empty response.");
+            else setStressTestText("Failed to generate stress test.");
+            setIsGeneratingStressTest(false);
+          };
+
+          const generateAIAnalysis = async (row) => {
+            setSelectedStockForAI(row);
+            setAiAnalysis("");
+            setAiError("");
+            setIsAnalyzing(true);
+            const apiKey = ""; 
+            const payload = {
+              contents: [{ parts: [{ text: `Provide exactly 3 robust paragraphs (1. Structural Trend & Volatility, 2. Momentum & Mean-Reversion Profile, 3. Quant Risk/Reward Setup) analyzing ${row.ticker} (${row.sector}): Price: $${row.price?.toFixed(2)}, Quant Conviction Score: ${row.convictionScore}/100, Ann. Volatility: ${row.volatility?.toFixed(2)}%, Distance to 200D: ${row.dist200D?.toFixed(2)}%, Drawdown from 200D High: ${row.dd200D?.toFixed(2)}%, 1D Change: ${row.change1D?.toFixed(2)}%, 10D Change: ${row.change10D?.toFixed(2)}%, 20D SMA: $${row.sma20?.toFixed(2)}, 50D SMA: $${row.sma50?.toFixed(2)}, 200D SMA: $${row.sma200?.toFixed(2)}, RSI(2): ${row.rsi2D?.toFixed(2)}, Signal: ${row.signal || 'None'}.`}] }],
+              systemInstruction: { parts: [{ text: "You are an elite quantitative researcher at a top-tier hedge fund. Provide deep, rigorous, mathematically-grounded analysis. Use specific metrics provided to build a strict empirical thesis. Do NOT use generic disclaimers." }] }
+            };
+            let result = await fetchWithRetry(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, payload);
+            if (result) setAiAnalysis(result.candidates?.[0]?.content?.parts?.[0]?.text || "Empty response.");
+            else setAiError("Failed to fetch analysis.");
+            setIsAnalyzing(false);
+          };
+
+          const handleChatSubmit = async (e) => {
+            e.preventDefault();
+            if (!chatInput.trim()) return;
+            const userMsg = chatInput;
+            setChatInput('');
+            setChatMessages(prev => [...prev, {role: 'user', text: userMsg}]);
+            setIsChatLoading(true);
+            const apiKey = "";
+            const geminiHistory = chatMessages.slice(1).map(m => ({ role: m.role, parts: [{ text: m.text }] }));
+            geminiHistory.push({ role: 'user', parts: [{ text: userMsg }] });
+            const dataContext = sortedAndFilteredData.slice(0, 100).map(d => 
+              `${d.ticker}: Price=$${d.price?.toFixed(2)}, Score=${d.convictionScore}/100, Volatility=${d.volatility?.toFixed(1)}%, Dist200D=${d.dist200D?.toFixed(1)}%, DD=${d.dd200D?.toFixed(1)}%, 1D=${d.change1D?.toFixed(1)}%, 10D=${d.change10D?.toFixed(1)}%, RSI(2)=${d.rsi2D?.toFixed(1)}, Signal=${d.signal || 'None'}`
+            ).join('\n');
+            const payload = {
+              contents: geminiHistory,
+              systemInstruction: { parts: [{ text: `You are 'Ask Quant', an elite algorithmic trading assistant. Use the following live quantitative data to answer queries:\n\n${dataContext}\n\nDeliver highly technical, terse, and empirical answers using markdown. Emphasize conviction scores, drawdowns, volatility, and mean-reversion setups. No fluff.` }] }
+            };
+            const result = await fetchWithRetry(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, payload);
+            if (result && result.candidates?.[0]?.content?.parts?.[0]?.text) {
+              setChatMessages(prev => [...prev, {role: 'model', text: result.candidates[0].content.parts[0].text}]);
+            } else {
+              setChatMessages(prev => [...prev, {role: 'model', text: "Error communicating with the model."}]);
+            }
+            setIsChatLoading(false);
+          };
+
+          const generateMarketBriefing = async () => {
+            setShowBriefingModal(true);
+            setIsGeneratingBriefing(true);
+            setBriefingText("");
+            const longSignals = data.filter(d => d.signal === 'LONG').map(d => d.ticker);
+            const shortSignals = data.filter(d => d.signal === 'SHORT').map(d => d.ticker);
+            const sorted = [...data].filter(d => d.change10D !== null).sort((a,b) => b.change10D - a.change10D);
+            const gainers = sorted.slice(0, 3).map(d => `${d.ticker} (+${d.change10D.toFixed(1)}%)`);
+            const losers = sorted.slice(-3).reverse().map(d => `${d.ticker} (${d.change10D.toFixed(1)}%)`);
+            const apiKey = ""; 
+            const payload = {
+              contents: [{ parts: [{ text: `Scan Data (${data.length} stocks): LONGs: ${longSignals.join(', ')}, SHORTs: ${shortSignals.join(', ')}, Top Gainers: ${gainers.join(', ')}, Top Losers: ${losers.join(', ')}. Write a punchy, 3-paragraph morning quant briefing to be read aloud.`}] }],
+              systemInstruction: { parts: [{ text: "You are a Chief Investment Officer briefing your trading desk. Speak clearly and confidently without using asterisks or markdown formatting." }] }
+            };
+            let result = await fetchWithRetry(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, payload);
+            if (result) setBriefingText(result.candidates?.[0]?.content?.parts?.[0]?.text || "Empty response.");
+            else setBriefingText("Error generating briefing.");
+            setIsGeneratingBriefing(false);
+          };
+
+          const playBriefingAudio = async () => {
+            if (isPlayingAudio && audioRef.current) {
+              audioRef.current.pause();
+              setIsPlayingAudio(false);
+              return;
+            }
+            setIsGeneratingAudio(true);
+            const apiKey = "";
+            const cleanText = briefingText.replace(/[*_#]/g, ''); 
+            const payload = {
+              contents: [{ parts: [{ text: cleanText }] }],
+              generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } } } },
+              model: "gemini-2.5-flash-preview-tts"
+            };
+            let result = await fetchWithRetry(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`, payload);
+            if (result && result.candidates?.[0]?.content?.parts?.[0]?.inlineData) {
+              try {
+                const base64Pcm = result.candidates[0].content.parts[0].inlineData.data;
+                const binaryString = atob(base64Pcm);
+                const pcmBytes = new Uint8Array(binaryString.length);
+                for (let i = 0; i < binaryString.length; i++) pcmBytes[i] = binaryString.charCodeAt(i);
+                const mimeType = result.candidates[0].content.parts[0].inlineData.mimeType || "";
+                const rateMatch = mimeType.match(/rate=(\d+)/);
+                const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+                const wavBlob = createWavBlob(pcmBytes, sampleRate);
+                const audioUrl = URL.createObjectURL(wavBlob);
+                audioRef.current = new Audio(audioUrl);
+                audioRef.current.onended = () => setIsPlayingAudio(false);
+                audioRef.current.play();
+                setIsPlayingAudio(true);
+              } catch (err) { console.error("Audio processing failed", err); }
+            }
+            setIsGeneratingAudio(false);
+          };
+
+          const handleSort = (key) => {
+            let direction = 'asc';
+            if (sortConfig.key === key && sortConfig.direction === 'asc') direction = 'desc';
+            setSortConfig({ key, direction });
+          };
+
+          const sortedAndFilteredData = useMemo(() => {
+            let sortableItems = [...data];
+            if (searchTerm) sortableItems = sortableItems.filter(item => item.ticker.toLowerCase().includes(searchTerm.toLowerCase()));
+            if (activeAiFilter) {
+              sortableItems = sortableItems.filter(item => {
+                if (activeAiFilter.signal !== 'ANY' && item.signal !== activeAiFilter.signal) return false;
+                if (item.rsi2D !== null && (item.rsi2D < activeAiFilter.minRsi2D || item.rsi2D > activeAiFilter.maxRsi2D)) return false;
+                return true;
+              });
+            }
+            if (sortConfig !== null) {
+              sortableItems.sort((a, b) => {
+                if (a[sortConfig.key] === null) return 1;
+                if (b[sortConfig.key] === null) return -1;
+                if (a[sortConfig.key] < b[sortConfig.key]) return sortConfig.direction === 'asc' ? -1 : 1;
+                if (a[sortConfig.key] > b[sortConfig.key]) return sortConfig.direction === 'asc' ? 1 : -1;
+                return 0;
+              });
+            }
+            return sortableItems;
+          }, [data, sortConfig, searchTerm, activeAiFilter]);
+
+          const getChangeColor = (val) => val === null ? 'text-slate-500' : (val >= 5 ? 'text-emerald-400 font-semibold' : (val > 0 ? 'text-emerald-500/80' : (val <= -5 ? 'text-rose-500 font-semibold' : 'text-rose-400/80')));
+          const getSMAColor = (price, sma) => price === null || sma === null ? 'text-slate-500' : (price > sma ? 'text-emerald-400/80' : 'text-rose-400/80');
+          const getRSIColor = (val) => {
+            if (val === null) return 'text-slate-500';
+            if (val >= 85) return 'text-rose-500 font-bold';
+            if (val <= 15) return 'text-emerald-400 font-bold';
+            if (val > 60) return 'text-orange-400/80';
+            if (val < 40) return 'text-teal-400/80';
+            return 'text-slate-300';
+          };
+          const getSignalBadge = (signal) => {
+            if (signal === 'LONG') return <span className="bg-emerald-500/20 text-emerald-400 px-2 py-1 rounded text-xs font-bold border border-emerald-500/30">LONG</span>;
+            if (signal === 'SHORT') return <span className="bg-rose-500/20 text-rose-400 px-2 py-1 rounded text-xs font-bold border border-rose-500/30">SHORT</span>;
+            return <span className="text-slate-600">-</span>;
+          };
+          
+          const getScoreColor = (score) => {
+            if (score >= 80) return 'text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 shadow-sm shadow-emerald-500/20';
+            if (score >= 60) return 'text-emerald-300 font-medium';
+            if (score <= 20) return 'text-rose-500 font-bold bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20 shadow-sm shadow-rose-500/20';
+            if (score <= 40) return 'text-rose-300 font-medium';
+            return 'text-slate-300';
+          };
+
+          const formatLargeNumber = (num) => {
+            if (!num) return 'N/A';
+            if (num >= 1e6) return (num / 1e6).toFixed(1) + 'M';
+            if (num >= 1e3) return (num / 1e3).toFixed(1) + 'K';
+            return num.toString();
+          };
+
+          const marketStats = useMemo(() => {
+              if (!sortedAndFilteredData.length) return null;
+              const total = sortedAndFilteredData.length;
+              const above200D = sortedAndFilteredData.filter(d => d.price > d.sma200).length;
+              const avgRsi = sortedAndFilteredData.reduce((acc, d) => acc + (d.rsi2D || 50), 0) / total;
+              const longSignals = sortedAndFilteredData.filter(d => d.signal === 'LONG').length;
+              const shortSignals = sortedAndFilteredData.filter(d => d.signal === 'SHORT').length;
+              const topPicks = [...sortedAndFilteredData].sort((a,b) => b.convictionScore - a.convictionScore);
+              
+              return {
+                  breadth: ((above200D / total) * 100).toFixed(1),
+                  avgRsi: avgRsi.toFixed(1),
+                  signals: longSignals + shortSignals,
+                  topPick: topPicks[0]
+              };
+          }, [sortedAndFilteredData]);
+
+          const renderSortIcon = (columnKey) => sortConfig.key === columnKey ? (sortConfig.direction === 'asc' ? <ArrowUp className="w-3 h-3 inline ml-1" /> : <ArrowDown className="w-3 h-3 inline ml-1" />) : null;
+
+          return (
+            <div className="min-h-screen bg-[#0f172a] text-slate-200 font-sans p-4 md:p-8">
+              <div className="max-w-[1400px] mx-auto space-y-6">
+                
+                <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-4 border-b border-slate-700/50 pb-6">
+                  <div className="flex-1">
+                    <h1 className="text-3xl font-bold tracking-tight text-white flex items-center gap-2">
+                      <Activity className="w-8 h-8 text-blue-500" />
+                      Quant Watchlist Screen
+                    </h1>
+                    <p className="text-slate-400 mt-1">Live market data tracking for {TICKERS.length} specific assets</p>
+                  </div>
+                  
+                  <div className="flex flex-col sm:flex-row flex-wrap gap-3 w-full lg:w-auto">
+                    <form onSubmit={handleAIFilter} className="relative w-full sm:w-64">
+                      <Wand2 className={`w-4 h-4 absolute left-3 top-1/2 transform -translate-y-1/2 ${isFilteringNL ? 'text-purple-400 animate-pulse' : 'text-purple-500'}`} />
+                      <input type="text" placeholder="Ask AI to filter..." className="pl-9 pr-4 py-2 bg-purple-900/10 border border-purple-500/30 rounded-lg focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500 w-full transition-all text-sm placeholder:text-purple-300/50" value={nlQuery} onChange={(e) => setNlQuery(e.target.value)} disabled={isFilteringNL} />
+                    </form>
+
+                    <div className="relative w-full sm:w-48">
+                      <Search className="w-4 h-4 absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400" />
+                      <input type="text" placeholder="Search Ticker..." className="pl-10 pr-4 py-2 bg-slate-800/50 border border-slate-700 rounded-lg focus:outline-none focus:border-blue-500 w-full transition-colors text-sm" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                    </div>
+                    
+                    <button onClick={() => setShowStressTestModal(true)} disabled={loading || data.length === 0} className="flex items-center justify-center gap-2 px-4 py-2 bg-orange-600 hover:bg-orange-700 disabled:bg-slate-700 disabled:text-slate-400 text-white rounded-lg transition-colors text-sm font-medium shadow-lg shadow-orange-500/20">
+                      <Zap className="w-4 h-4" /> ✨ Stress Test
+                    </button>
+
+                    <button onClick={generateAIPortfolio} disabled={loading || data.length === 0} className="flex items-center justify-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:bg-slate-700 disabled:text-slate-400 text-white rounded-lg transition-colors text-sm font-medium shadow-lg shadow-purple-500/20">
+                      <Briefcase className="w-4 h-4" /> ✨ AI Portfolio
+                    </button>
+                    <button onClick={generateMarketBriefing} disabled={loading || data.length === 0} className="flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-700 disabled:text-slate-400 text-white rounded-lg transition-colors text-sm font-medium shadow-lg shadow-indigo-500/20">
+                      <Newspaper className="w-4 h-4" /> ✨ Briefing
+                    </button>
+                    <button onClick={fetchStockData} disabled={loading} className="flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-700 disabled:text-slate-400 text-white rounded-lg transition-colors text-sm font-medium">
+                      <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> {loading ? 'Scanning...' : 'Refresh Data'}
+                    </button>
+                  </div>
+                </div>
+
+                {loading && (
+                  <div className="space-y-2">
+                    <div className="flex justify-between text-xs text-slate-400 font-medium">
+                      <span>Establishing connection and processing API arrays...</span>
+                      <span>{progress}%</span>
+                    </div>
+                    <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                      <div className="bg-blue-500 h-1.5 transition-all duration-300 ease-out rounded-full" style={{ width: `${progress}%` }}></div>
+                    </div>
+                  </div>
+                )}
+
+                {/* --- Quant Dashboard Summary --- */}
+                {!loading && marketStats && (
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 animate-in">
+                    <div className="bg-slate-800/40 border border-slate-700/50 p-4 rounded-xl backdrop-blur-sm flex flex-col justify-center shadow-lg">
+                      <div className="flex items-center gap-2 text-slate-400 mb-1"><TrendingUp className="w-4 h-4 text-blue-400" /><span className="text-xs font-semibold uppercase tracking-wider">Regime Breadth</span></div>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-2xl font-bold text-white">{marketStats.breadth}%</span>
+                        <span className="text-xs text-slate-500">Above 200D SMA</span>
+                      </div>
+                    </div>
+                    <div className="bg-slate-800/40 border border-slate-700/50 p-4 rounded-xl backdrop-blur-sm flex flex-col justify-center shadow-lg">
+                      <div className="flex items-center gap-2 text-slate-400 mb-1"><BarChart2 className="w-4 h-4 text-purple-400" /><span className="text-xs font-semibold uppercase tracking-wider">Universe RSI(2)</span></div>
+                      <div className="flex items-baseline gap-2">
+                        <span className={`text-2xl font-bold ${marketStats.avgRsi > 70 ? 'text-rose-400' : marketStats.avgRsi < 30 ? 'text-emerald-400' : 'text-white'}`}>{marketStats.avgRsi}</span>
+                        <span className="text-xs text-slate-500">Average</span>
+                      </div>
+                    </div>
+                    <div className="bg-slate-800/40 border border-slate-700/50 p-4 rounded-xl backdrop-blur-sm flex flex-col justify-center shadow-lg">
+                      <div className="flex items-center gap-2 text-slate-400 mb-1"><Target className="w-4 h-4 text-orange-400" /><span className="text-xs font-semibold uppercase tracking-wider">Active Setups</span></div>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-2xl font-bold text-white">{marketStats.signals}</span>
+                        <span className="text-xs text-slate-500">Triggered Signals</span>
+                      </div>
+                    </div>
+                    <div className="bg-slate-800/40 border border-slate-700/50 p-4 rounded-xl backdrop-blur-sm flex flex-col justify-center shadow-lg">
+                      <div className="flex items-center gap-2 text-slate-400 mb-1"><Sparkles className="w-4 h-4 text-emerald-400" /><span className="text-xs font-semibold uppercase tracking-wider">Top Quant Pick</span></div>
+                      <div className="flex items-baseline gap-2 truncate">
+                        <span className="text-xl font-bold text-white truncate">{marketStats.topPick?.ticker || 'N/A'}</span>
+                        <span className="text-xs text-slate-500">Score: {marketStats.topPick?.convictionScore || 0}</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {activeAiFilter && (
+                  <div className="flex items-center justify-between bg-purple-500/10 border border-purple-500/30 rounded-lg p-3">
+                     <div className="flex items-center gap-2 text-sm text-purple-300">
+                       <Sparkles className="w-4 h-4 text-purple-400" />
+                       <span className="font-semibold text-white">AI Filter Applied:</span> {activeAiFilter.explanation}
+                     </div>
+                     <button onClick={() => setActiveAiFilter(null)} className="text-xs px-3 py-1 bg-purple-500/20 hover:bg-purple-500/40 text-purple-200 rounded transition-colors">Clear Filter</button>
+                  </div>
+                )}
+
+                {!loading && data.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-slate-400">
+                    <div className="flex items-center gap-1 bg-slate-800/50 px-3 py-1.5 rounded-md border border-slate-700/50">
+                      <span className="text-slate-300">Total Showing:</span> {sortedAndFilteredData.length}
+                    </div>
+                    {errors > 0 && (
+                      <div className="flex items-center gap-1 bg-rose-500/10 text-rose-400 px-3 py-1.5 rounded-md border border-rose-500/20">
+                        <AlertTriangle className="w-3 h-3" />
+                        <span>{errors} Failed API Lookups</span>
+                      </div>
+                    )}
+                    {apiLimitReached && (
+                      <div className="flex items-center gap-1 bg-rose-600/20 text-rose-300 px-3 py-1.5 rounded-md border border-rose-500/50">
+                        <AlertTriangle className="w-4 h-4" />
+                        <span>API Limit Exceeded</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="bg-[#1e293b]/50 border border-slate-700/50 rounded-xl overflow-hidden shadow-2xl backdrop-blur-sm relative">
+                  <div className="overflow-x-auto h-[600px] overflow-y-auto custom-scrollbar">
+                    <table className="w-full text-sm text-left whitespace-nowrap">
+                      <thead className="text-[10px] text-slate-400 uppercase bg-slate-800/90 sticky top-0 z-10 backdrop-blur-md tracking-wider">
+                        <tr>
+                          <th onClick={() => handleSort('ticker')} className="px-4 py-3 cursor-pointer hover:bg-slate-700/50 transition-colors">Ticker {renderSortIcon('ticker')}</th>
+                          <th onClick={() => handleSort('sector')} className="px-4 py-3 cursor-pointer hover:bg-slate-700/50 transition-colors">Sector {renderSortIcon('sector')}</th>
+                          <th onClick={() => handleSort('convictionScore')} className="px-4 py-3 cursor-pointer hover:bg-slate-700/50 transition-colors text-center">Quant Score {renderSortIcon('convictionScore')}</th>
+                          <th onClick={() => handleSort('price')} className="px-4 py-3 cursor-pointer hover:bg-slate-700/50 transition-colors text-right">Price {renderSortIcon('price')}</th>
+                          <th onClick={() => handleSort('change1D')} className="px-4 py-3 cursor-pointer hover:bg-slate-700/50 transition-colors text-right">1D % {renderSortIcon('change1D')}</th>
+                          <th onClick={() => handleSort('change10D')} className="px-4 py-3 cursor-pointer hover:bg-slate-700/50 transition-colors text-right">10D % {renderSortIcon('change10D')}</th>
+                          <th onClick={() => handleSort('volatility')} className="px-4 py-3 cursor-pointer hover:bg-slate-700/50 transition-colors text-right" title="Annualized 40D Historical Volatility">Ann Vol {renderSortIcon('volatility')}</th>
+                          <th onClick={() => handleSort('dist200D')} className="px-4 py-3 cursor-pointer hover:bg-slate-700/50 transition-colors text-right" title="Distance from 200D SMA">Dist 200D {renderSortIcon('dist200D')}</th>
+                          <th onClick={() => handleSort('dd200D')} className="px-4 py-3 cursor-pointer hover:bg-slate-700/50 transition-colors text-right" title="Drawdown from 200D High">Max DD {renderSortIcon('dd200D')}</th>
+                          <th onClick={() => handleSort('sma20')} className="px-4 py-3 cursor-pointer hover:bg-slate-700/50 transition-colors text-right">SMA 20 {renderSortIcon('sma20')}</th>
+                          <th onClick={() => handleSort('sma50')} className="px-4 py-3 cursor-pointer hover:bg-slate-700/50 transition-colors text-right">SMA 50 {renderSortIcon('sma50')}</th>
+                          <th onClick={() => handleSort('sma200')} className="px-4 py-3 cursor-pointer hover:bg-slate-700/50 transition-colors text-right">SMA 200 {renderSortIcon('sma200')}</th>
+                          <th onClick={() => handleSort('lowestPrice200')} className="px-4 py-3 cursor-pointer hover:bg-slate-700/50 transition-colors text-right">200D Low {renderSortIcon('lowestPrice200')}</th>
+                          <th onClick={() => handleSort('highestPrice200')} className="px-4 py-3 cursor-pointer hover:bg-slate-700/50 transition-colors text-right">200D High {renderSortIcon('highestPrice200')}</th>
+                          <th onClick={() => handleSort('avgVol10D')} className="px-4 py-3 cursor-pointer hover:bg-slate-700/50 transition-colors text-right">Avg Vol {renderSortIcon('avgVol10D')}</th>
+                          <th onClick={() => handleSort('rsi2D')} className="px-4 py-3 cursor-pointer hover:bg-slate-700/50 transition-colors text-right">RSI(2) {renderSortIcon('rsi2D')}</th>
+                          <th onClick={() => handleSort('signal')} className="px-4 py-3 cursor-pointer hover:bg-slate-700/50 transition-colors text-center">Signal {renderSortIcon('signal')}</th>
+                          <th className="px-4 py-3 text-center">AI Insight</th>
+                        </tr>
+                      </thead>
+                      <tbody className="font-mono text-[13px]">
+                        {sortedAndFilteredData.map((row) => (
+                          <tr key={row.ticker} className="border-b border-slate-700/50 hover:bg-slate-700/40 transition-colors">
+                            <td className="px-4 py-2 font-bold text-white font-sans">{row.ticker}</td>
+                            <td className="px-4 py-2 text-[10px] text-slate-500 max-w-[80px] truncate font-sans" title={row.sector}>{row.sector || '-'}</td>
+                            <td className="px-4 py-2 text-center"><span className={getScoreColor(row.convictionScore)}>{row.convictionScore}</span></td>
+                            <td className="px-4 py-2 text-right">{row.price ? `$${row.price.toFixed(2)}` : <span className="text-slate-600">N/A</span>}</td>
+                            <td className={`px-4 py-2 text-right ${getChangeColor(row.change1D)}`}>
+                              {row.change1D !== null ? `${row.change1D > 0 ? '+' : ''}${row.change1D.toFixed(2)}%` : <span className="text-slate-600">-</span>}
+                            </td>
+                            <td className={`px-4 py-2 text-right ${getChangeColor(row.change10D)}`}>
+                              {row.change10D !== null ? `${row.change10D > 0 ? '+' : ''}${row.change10D.toFixed(2)}%` : <span className="text-slate-600">-</span>}
+                            </td>
+                            <td className="px-4 py-2 text-right text-slate-300">{row.volatility ? `${row.volatility.toFixed(1)}%` : <span className="text-slate-600">-</span>}</td>
+                            <td className={`px-4 py-2 text-right ${row.dist200D > 0 ? 'text-emerald-400/80' : 'text-rose-400/80'}`}>{row.dist200D !== null ? `${row.dist200D > 0 ? '+' : ''}${row.dist200D.toFixed(1)}%` : <span className="text-slate-600">-</span>}</td>
+                            <td className="px-4 py-2 text-right text-rose-400/80">{row.dd200D !== null ? `${row.dd200D.toFixed(1)}%` : <span className="text-slate-600">-</span>}</td>
+                            <td className={`px-4 py-2 text-right ${getSMAColor(row.price, row.sma20)}`}>{row.sma20 ? row.sma20.toFixed(2) : '-'}</td>
+                            <td className={`px-4 py-2 text-right ${getSMAColor(row.price, row.sma50)}`}>{row.sma50 ? row.sma50.toFixed(2) : '-'}</td>
+                            <td className={`px-4 py-2 text-right ${getSMAColor(row.price, row.sma200)}`}>{row.sma200 ? row.sma200.toFixed(2) : '-'}</td>
+                            <td className="px-4 py-2 text-right text-slate-400">{row.lowestPrice200 !== null ? row.lowestPrice200.toFixed(2) : '-'}</td>
+                            <td className="px-4 py-2 text-right text-slate-400">{row.highestPrice200 !== null ? row.highestPrice200.toFixed(2) : '-'}</td>
+                            <td className="px-4 py-2 text-right text-slate-400">{formatLargeNumber(row.avgVol10D)}</td>
+                            <td className={`px-4 py-2 text-right ${getRSIColor(row.rsi2D)}`}>{row.rsi2D !== null ? row.rsi2D.toFixed(1) : '-'}</td>
+                            <td className="px-4 py-2 text-center font-sans">{getSignalBadge(row.signal)}</td>
+                            <td className="px-4 py-2 text-center font-sans">
+                               <button onClick={() => generateAIAnalysis(row)} disabled={isAnalyzing && selectedStockForAI?.ticker === row.ticker} className="inline-flex items-center gap-1.5 px-2 py-1 bg-blue-600/20 hover:bg-blue-600/40 text-blue-400 border border-blue-500/30 rounded text-xs font-semibold transition-all shadow-sm shadow-blue-500/10">
+                                  <Sparkles className="w-3 h-3" /> {isAnalyzing && selectedStockForAI?.ticker === row.ticker ? '...' : 'AI'}
+                               </button>
+                            </td>
+                          </tr>
+                        ))}
+                        {sortedAndFilteredData.length === 0 && !loading && (
+                          <tr><td colSpan="18" className="px-6 py-12 text-center text-slate-500 font-sans">No tickers match your search or filter criteria.</td></tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              {selectedStockForAI && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+                  <div className="bg-[#1e293b] border border-slate-700 rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col">
+                    <div className="flex items-center justify-between p-5 border-b border-slate-700">
+                      <div className="flex items-center gap-2"><Sparkles className="w-5 h-5 text-blue-400" /><h2 className="text-xl font-bold text-white">AI Thesis: {selectedStockForAI.ticker}</h2>{getSignalBadge(selectedStockForAI.signal)}</div>
+                      <button onClick={() => setSelectedStockForAI(null)} className="p-1 text-slate-400 hover:text-white hover:bg-slate-700 rounded transition-colors"><X className="w-5 h-5" /></button>
+                    </div>
+                    <div className="p-6 overflow-y-auto custom-scrollbar flex-1">
+                      {isAnalyzing ? (
+                        <div className="flex flex-col items-center justify-center py-12 space-y-4"><RefreshCw className="w-8 h-8 text-blue-500 animate-spin" /><p className="text-slate-400 font-medium">Gemini is analyzing {selectedStockForAI.ticker} data...</p></div>
+                      ) : aiError ? (
+                        <div className="p-4 bg-rose-500/10 border border-rose-500/20 rounded-lg flex items-start gap-3"><AlertTriangle className="w-5 h-5 text-rose-400 flex-shrink-0" /><p className="text-rose-300 text-sm">{aiError}</p></div>
+                      ) : (
+                        <div className="prose prose-invert prose-blue max-w-none prose-p:text-slate-300 prose-p:leading-relaxed text-sm">
+                          {aiAnalysis.split('\n\n').map((paragraph, idx) => <p key={idx}>{paragraph.replace(/\*\*/g, '')}</p>)}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Stress Test Modal */}
+              {showStressTestModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+                  <div className="bg-[#1e293b] border border-orange-500/30 rounded-xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col">
+                    <div className="flex items-center justify-between p-5 border-b border-slate-700">
+                      <div className="flex items-center gap-3"><div className="p-2 bg-orange-500/20 rounded-lg"><Zap className="w-5 h-5 text-orange-400" /></div><h2 className="text-xl font-bold text-white">Macro Stress Test</h2></div>
+                      <button onClick={() => setShowStressTestModal(false)} className="p-1 text-slate-400 hover:text-white hover:bg-slate-700 rounded transition-colors"><X className="w-5 h-5" /></button>
+                    </div>
+                    <div className="p-6 overflow-y-auto custom-scrollbar flex-1 flex flex-col gap-4">
+                      <form onSubmit={generateStressTest} className="flex gap-2">
+                         <input type="text" value={stressScenario} onChange={e=>setStressScenario(e.target.value)} className="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-orange-500 transition-colors" placeholder="Enter hypothetical scenario (e.g. Rate hikes, tech crash)..." />
+                         <button type="submit" disabled={isGeneratingStressTest || data.length === 0} className="bg-orange-600 hover:bg-orange-700 disabled:bg-slate-700 text-white px-4 py-2 rounded-lg font-medium transition-colors">Run Simulation</button>
+                      </form>
+
+                      {isGeneratingStressTest ? (
+                        <div className="flex flex-col items-center justify-center py-12 space-y-4"><RefreshCw className="w-8 h-8 text-orange-500 animate-spin" /><p className="text-slate-400 font-medium">Gemini is simulating market conditions against your setups...</p></div>
+                      ) : stressTestText ? (
+                        <div className="prose prose-invert prose-orange max-w-none prose-p:text-slate-300 prose-li:text-slate-300 prose-headings:text-orange-300 text-sm bg-slate-800/50 p-6 rounded-lg border border-slate-700/50">
+                          {stressTestText.split('\n\n').map((paragraph, idx) => {
+                             const isHeading = paragraph.startsWith('#');
+                             const content = paragraph.replace(/#/g, '').replace(/\*\*/g, '');
+                             return isHeading ? <h3 key={idx} className="mt-4 mb-2">{content}</h3> : <p key={idx}>{content}</p>;
+                          })}
+                        </div>
+                      ) : (
+                         <div className="flex flex-col items-center justify-center py-12 text-slate-500">
+                            Enter a macro scenario above to see how your active setups would react.
+                         </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {showBriefingModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+                  <div className="bg-[#1e293b] border border-indigo-500/30 rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col">
+                    <div className="flex items-center justify-between p-5 border-b border-slate-700">
+                      <div className="flex items-center gap-3"><div className="p-2 bg-indigo-500/20 rounded-lg"><Newspaper className="w-5 h-5 text-indigo-400" /></div><h2 className="text-xl font-bold text-white">Daily Quant Briefing</h2></div>
+                      <button onClick={() => { setShowBriefingModal(false); if (audioRef.current) { audioRef.current.pause(); setIsPlayingAudio(false); } }} className="p-1 text-slate-400 hover:text-white hover:bg-slate-700 rounded transition-colors"><X className="w-5 h-5" /></button>
+                    </div>
+                    <div className="p-6 overflow-y-auto custom-scrollbar flex-1">
+                      {isGeneratingBriefing ? (
+                        <div className="flex flex-col items-center justify-center py-12 space-y-4"><RefreshCw className="w-8 h-8 text-indigo-500 animate-spin" /><p className="text-slate-400 font-medium">Gemini is compiling market data...</p></div>
+                      ) : (
+                        <div className="space-y-6">
+                          <div className="flex items-center justify-between p-4 bg-slate-800/50 rounded-xl border border-slate-700/50">
+                            <div><h3 className="text-sm font-semibold text-slate-200">AI Audio Readout</h3><p className="text-xs text-slate-400 mt-0.5">Listen to Gemini summarize the market action.</p></div>
+                            <button onClick={playBriefingAudio} disabled={isGeneratingAudio} className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${isPlayingAudio ? 'bg-rose-500/20 text-rose-400 hover:bg-rose-500/30 border border-rose-500/30' : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-lg shadow-indigo-500/20'}`}>
+                              {isGeneratingAudio ? <RefreshCw className="w-4 h-4 animate-spin" /> : (isPlayingAudio ? <Square className="w-4 h-4" fill="currentColor" /> : <Volume2 className="w-4 h-4" />)}
+                              {isGeneratingAudio ? 'Generating Voice...' : (isPlayingAudio ? 'Stop Audio' : 'Play Briefing')}
+                            </button>
+                          </div>
+                          <div className="prose prose-invert prose-indigo max-w-none prose-p:text-slate-300 prose-p:leading-relaxed text-sm">
+                            {briefingText.split('\n\n').map((paragraph, idx) => <p key={idx}>{paragraph}</p>)}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {showPortfolioModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+                  <div className="bg-[#1e293b] border border-purple-500/30 rounded-xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col">
+                    <div className="flex items-center justify-between p-5 border-b border-slate-700">
+                      <div className="flex items-center gap-3"><div className="p-2 bg-purple-500/20 rounded-lg"><Briefcase className="w-5 h-5 text-purple-400" /></div><h2 className="text-xl font-bold text-white">AI Portfolio Architect</h2></div>
+                      <button onClick={() => setShowPortfolioModal(false)} className="p-1 text-slate-400 hover:text-white hover:bg-slate-700 rounded transition-colors"><X className="w-5 h-5" /></button>
+                    </div>
+                    <div className="p-6 overflow-y-auto custom-scrollbar flex-1">
+                      {isGeneratingPortfolio ? (
+                        <div className="flex flex-col items-center justify-center py-12 space-y-4"><RefreshCw className="w-8 h-8 text-purple-500 animate-spin" /><p className="text-slate-400 font-medium">Gemini is structuring a risk-neutral portfolio strategy...</p></div>
+                      ) : (
+                        <div className="prose prose-invert prose-purple max-w-none prose-p:text-slate-300 prose-li:text-slate-300 prose-headings:text-purple-300 text-sm">
+                          {portfolioText.split('\n\n').map((paragraph, idx) => {
+                             const isHeading = paragraph.startsWith('#');
+                             const content = paragraph.replace(/#/g, '').replace(/\*\*/g, '');
+                             return isHeading ? <h3 key={idx} className="mt-4 mb-2">{content}</h3> : <p key={idx}>{content}</p>;
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end">
+                {isChatOpen && (
+                  <div className="bg-[#1e293b] border border-blue-500/30 rounded-2xl shadow-2xl w-80 sm:w-96 h-[500px] flex flex-col mb-4 overflow-hidden animate-in">
+                    <div className="flex items-center justify-between p-4 bg-blue-600/20 border-b border-blue-500/30">
+                      <div className="flex items-center gap-2"><Sparkles className="w-5 h-5 text-blue-400" /><h3 className="font-bold text-white">Ask Quant</h3></div>
+                      <button onClick={() => setIsChatOpen(false)} className="text-blue-300 hover:text-white transition-colors"><X className="w-5 h-5" /></button>
+                    </div>
+                    
+                    <div ref={chatScrollRef} className="flex-1 p-4 overflow-y-auto custom-scrollbar space-y-4 bg-[#0f172a]/50">
+                      {chatMessages.map((msg, idx) => (
+                        <div key={idx} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                          <div className={`max-w-[85%] rounded-xl p-3 text-sm ${msg.role === 'user' ? 'bg-blue-600 text-white rounded-br-none' : 'bg-slate-800 text-slate-200 border border-slate-700 rounded-bl-none'}`}>
+                            {msg.role === 'model' ? (
+                              <div className="prose prose-invert prose-sm max-w-none prose-p:leading-relaxed prose-a:text-blue-400">
+                                {msg.text.split('\n\n').map((p, i) => {
+                                  const isHeading = p.startsWith('#');
+                                  const content = p.replace(/#/g, '').replace(/\*\*/g, '');
+                                  return isHeading ? <h4 key={i} className="mb-1 mt-2 text-blue-300 font-semibold">{content}</h4> : <p key={i} className="mb-2 last:mb-0">{content}</p>;
+                                })}
+                              </div>
+                            ) : msg.text}
+                          </div>
+                        </div>
+                      ))}
+                      {isChatLoading && (
+                        <div className="flex justify-start">
+                          <div className="bg-slate-800 border border-slate-700 rounded-xl rounded-bl-none p-3 flex gap-1">
+                            <div className="w-2 h-2 bg-blue-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                            <div className="w-2 h-2 bg-blue-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                            <div className="w-2 h-2 bg-blue-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <form onSubmit={handleChatSubmit} className="p-3 bg-slate-800 border-t border-slate-700 flex gap-2">
+                      <input type="text" value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Ask about the data..." className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500 transition-colors" disabled={isChatLoading || loading} />
+                      <button type="submit" disabled={isChatLoading || !chatInput.trim() || loading} className="bg-blue-600 hover:bg-blue-700 disabled:bg-slate-700 disabled:text-slate-500 text-white p-2 rounded-lg transition-colors flex items-center justify-center"><Send className="w-4 h-4" /></button>
+                    </form>
+                  </div>
+                )}
+                
+                <button onClick={() => setIsChatOpen(!isChatOpen)} className={`flex items-center gap-2 px-4 py-3 rounded-full shadow-2xl transition-all duration-300 ${isChatOpen ? 'bg-slate-800 hover:bg-slate-700 text-slate-300' : 'bg-blue-600 hover:bg-blue-500 text-white hover:scale-105 shadow-blue-500/20'}`}>
+                  {isChatOpen ? <X className="w-5 h-5" /> : <MessageCircle className="w-5 h-5" />}
+                  {!isChatOpen && <span className="font-semibold text-sm">Ask Quant</span>}
+                </button>
+              </div>
+
+            </div>
+          );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
